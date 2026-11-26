@@ -1,0 +1,38 @@
+{
+  "name": "opencode-go-proxy",
+  "version": "1.0.0",
+  "description": "Proxy local compatible con OpenAI para OpenCode Go, con sincronizacion automatica del picker de modelos de VS Code Copilot Chat",
+  "type": "module",
+  "bin": {
+    "ocgp": "./cli.mjs"
+  },
+  "main": "./opencode-go-proxy.mjs",
+  "files": [
+    "cli.mjs",
+    "config.mjs",
+    "opencode-go-proxy.mjs",
+    "supervisor.mjs",
+    "sync-models.mjs",
+    "install-autostart.ps1",
+    "start-proxy.vbs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node --test --test-timeout=30000 --test-reporter=spec proxy.test.mjs sync-models.test.mjs supervisor.test.mjs config.test.mjs cli.test.mjs",
+    "start": "node supervisor.mjs",
+    "sync": "node sync-models.mjs"
+  },
+  "keywords": [
+    "opencode",
+    "proxy",
+    "openai-compatible",
+    "vscode",
+    "copilot",
+    "byok",
+    "custom-endpoint"
+  ],
+  "license": "MIT"
+}

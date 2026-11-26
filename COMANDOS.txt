@@ -1,0 +1,140 @@
+==========================================================
+ opencode-go-proxy - COMANDOS UTILES
+================================================================
+
+Todo se ejecuta desde la carpeta del proyecto:
+
+    cd C:\tools\opencode-go-proxy
+
+Los logs se escriben en:
+    C:\Users\hmvarela\.opencode-go-proxy\logs\proxy-YYYYMMDD.log
+
+La carpeta logs\ del repo es un JUNCTION que apunta a la de arriba,
+asi que este comando tambien muestra el log vivo:
+    Get-Content .\logs\proxy-$(Get-Date -Format yyyyMMdd).log -Tail 20
+
+------------------------------------------------------------------
+ 1. DIAGNOSTICO (lo primero si no levanta)
+------------------------------------------------------------------
+
+node cli.mjs doctor
+
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-autostart.ps1 status
+
+curl.exe -s http://127.0.0.1:8788/healthz
+
+node cli.mjs port
+
+node cli.mjs status
+
+------------------------------------------------------------------
+ 2. ARRANCAR MANUALMENTE
+------------------------------------------------------------------
+
+:: A) por la tarea programada (lo normal)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-autostart.ps1 start
+
+:: B) supervisor en primer plano (ves los logs, Ctrl+C para cortar)
+node supervisor.mjs
+
+:: C) solo el proxy, sin supervisor ni watchdog
+node opencode-go-proxy.mjs
+
+:: Si el puerto quedo ocupado por un proceso viejo:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-autostart.ps1 stop
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-autostart.ps1 start
+
+:: Reinicio completo (mata el arbol wscript + supervisor + proxy y relanza)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-autostart.ps1 restart
+
+:: Equivalente por el CLI
+node cli.mjs start
+node cli.mjs stop
+node cli.mjs restart
+
+NOTA: si la tarea devuelve 2147946720 es "ya en ejecucion", NO es un error.
+
+------------------------------------------------------------------
+ 3. REPARAR EL AUTOSTART
+------------------------------------------------------------------
+
+:: reinstala/crea la tarea programada (idempotente)
+node cli.mjs install --yes
+
+:: o con el script
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-autostart.ps1 install
+
+:: quitar el autostart y las tareas
+node cli.mjs uninstall
+
+:: revisar la tarea a mano
+Get-ScheduledTask -TaskName 'OpenCodeGoProxy' | Select-Object TaskName,State
+Get-ScheduledTaskInfo -TaskName 'OpenCodeGoProxy' | Select-Object LastRunTime,LastTaskResult,NextRunTime
+Start-ScheduledTask -TaskName 'OpenCodeGoProxy'
+
+------------------------------------------------------------------
+ 4. VERIFICAR QUE QUEDO BIEN
+------------------------------------------------------------------
+
+curl.exe -s http://127.0.0.1:8788/healthz
+
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Select-Object ProcessId,CommandLine
+
+:: Deben aparecer DOS node.exe: supervisor.mjs + opencode-go-proxy.mjs.
+:: Si aparece uno solo lanzado desde cmd.exe es un proxy huerfano sin watchdog.
+
+Get-Content "$env:USERPROFILE\.opencode-go-proxy\logs\proxy-$(Get-Date -Format yyyyMMdd).log" -Tail 40
+
+------------------------------------------------------------------
+ 5. MODELOS / PICKER DE VS CODE
+------------------------------------------------------------------
+
+node cli.mjs sync
+node sync-models.mjs --quiet
+node cli.mjs install --api-key sk-... --port 8788
+
+:: el picker queda en:
+:: C:\Users\hmvarela\AppData\Roaming\Code\User\chatLanguageModels.json
+:: grupo "OpenCode Go"
+
+------------------------------------------------------------------
+ 6. USO DESDE OTROS CLIENTES
+------------------------------------------------------------------
+
+PowerShell:
+    $env:OPENAI_BASE_URL="http://127.0.0.1:8788/v1"
+
+API tipo Anthropic:
+    http://127.0.0.1:8788/v1/messages
+
+API tipo Responses:
+    http://127.0.0.1:8788/v1/responses
+
+------------------------------------------------------------------
+ 7. TESTS
+------------------------------------------------------------------
+
+npm test
+
+------------------------------------------------------------------
+ 8. PROBLEMAS TIPICOS
+------------------------------------------------------------------
+
+/healthz responde 200 pero no hay log de hoy
+    El logDir sale de ~\.opencode-go-proxy\config.json, no de logs\ del repo.
+
+Proxy en 8788 OK pero un solo node.exe lanzado desde cmd.exe
+    Es un proxy huerfano sin supervisor: node cli.mjs restart
+
+Tarea 'Ready' pero sin procesos
+    Arbol huerfano: node cli.mjs restart; si se repite, node cli.mjs install
+
+supervisor.lock con un PID que ya es de otro programa
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\install-autostart.ps1 stop
+    (borra el lock y mata solo nuestro arbol; luego start)
+
+/v1/models devuelve 502
+    El gateway no responde y no habia cache: verificar conectividad al upstream.
+
+Tarea 'OpenCodeGoModelSync' con resultado 1
+    Corrio cuando el proxy no estaba arriba: node cli.mjs sync
